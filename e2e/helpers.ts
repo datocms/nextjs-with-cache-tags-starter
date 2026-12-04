@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createClient } from '@libsql/client';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { e2eConfig } from './config.ts';
@@ -47,6 +49,28 @@ export const mockCda = {
   },
 };
 
+/** Waits until the app has stopped querying the mock Content Delivery API. */
+export const settle = async () => {
+  let previousCount = -1;
+
+  for (;;) {
+    const count = await mockCda.requestCount();
+    if (count === previousCount) return;
+    previousCount = count;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+};
+
+/**
+ * Opens a page and waits for the renders it triggers, prefetched links
+ * included. Playwright's `networkidle` can't be used here: Chromium never
+ * reports the end of a prefetch that it serves from its own cache.
+ */
+export const visit = async (page: Page, pathname: string) => {
+  await page.goto(pathname);
+  await settle();
+};
+
 /** Builds the payload DatoCMS sends for a "Cache Tags Invalidation" event. */
 export const invalidationPayload = (tags: string[]) => ({
   entity_type: 'cda_cache_tags',
@@ -69,9 +93,31 @@ export const fireInvalidationWebhook = (
     data: invalidationPayload(tags),
   });
 
-/** Reads the "generated on" timestamp printed in the footer of every page. */
-export const generatedAt = (page: Page) =>
-  page.locator('footer span[data-tooltip]').innerText();
+/**
+ * When the static shell of a page was last generated. `next start` keeps the
+ * shells built by `next build` in `.next/server/app`, and writes the ones it
+ * regenerates later under `.next/server/route-cache`.
+ */
+export const shellGeneratedAt = (pathname: string) => {
+  const file = `${pathname === '/' ? 'index' : pathname.slice(1)}.html`;
+  const serverDirectory = resolve(process.cwd(), '.next/server');
+  const routeCacheDirectory = resolve(serverDirectory, 'route-cache/APP_PAGE');
+
+  const candidates = [
+    resolve(serverDirectory, 'app', file),
+    ...(existsSync(routeCacheDirectory)
+      ? readdirSync(routeCacheDirectory).map((entry) =>
+          resolve(routeCacheDirectory, entry, '$', file),
+        )
+      : []),
+  ];
+
+  return Math.max(
+    ...candidates
+      .filter((candidate) => existsSync(candidate))
+      .map((candidate) => statSync(candidate).mtimeMs),
+  );
+};
 
 /** Extracts the cache tags listed in the tooltip attached to `locator`. */
 export const cacheTagsInTooltip = async (page: Page, selector: string) => {

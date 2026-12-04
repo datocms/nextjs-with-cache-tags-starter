@@ -4,11 +4,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rawExecuteQuery = vi.hoisted(() => vi.fn());
 const storeQueryCacheTags = vi.hoisted(() => vi.fn());
+const cacheTag = vi.hoisted(() => vi.fn());
+const cacheLife = vi.hoisted(() => vi.fn());
 
 vi.mock('@datocms/cda-client', () => ({ rawExecuteQuery }));
 vi.mock('./database', () => ({ storeQueryCacheTags }));
+// Outside Next.js, `'use cache'` is a plain string: only the calls matter here.
+vi.mock('next/cache', () => ({ cacheTag, cacheLife }));
 
-import { executeQuery } from './fetch-content';
+import {
+  executeQuery,
+  executeQueryWithoutCache,
+  executeQueryWithTimeBasedCache,
+} from './fetch-content';
 import { graphql } from './graphql';
 
 const POST_QUERY = graphql(`
@@ -31,10 +39,12 @@ const OTHER_QUERY = graphql(`
 const expectedQueryId = (
   query: Parameters<typeof print>[0],
   variables?: unknown,
+  previewBranch = '',
 ) =>
   createHash('sha1')
     .update(print(query))
     .update(JSON.stringify(variables) || '')
+    .update(previewBranch)
     .digest('hex');
 
 const mockResponse = (cacheTags: string | null) =>
@@ -58,22 +68,26 @@ describe('executeQuery', () => {
     expect(result).toEqual({
       data: { post: { title: 'Hello' } },
       cacheTags: ['tag-a', 'tag-b'],
+      cachedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
     });
   });
 
-  it('tags the request in the Next.js Data Cache with a stable query id', async () => {
+  it('tags the cache entry with a stable query id and keeps it until invalidated', async () => {
     await executeQuery(POST_QUERY, { slug: 'hello' });
 
     const [, options] = rawExecuteQuery.mock.calls[0];
-    const queryId = expectedQueryId(POST_QUERY, { slug: 'hello' });
 
     expect(options).toMatchObject({
       token: 'cda-token',
       excludeInvalid: true,
       returnCacheTags: true,
       variables: { slug: 'hello' },
-      requestInitOptions: { cache: 'force-cache', next: { tags: [queryId] } },
     });
+    expect(cacheTag).toHaveBeenCalledWith(
+      expectedQueryId(POST_QUERY, { slug: 'hello' }),
+      'datocms',
+    );
+    expect(cacheLife).toHaveBeenCalledWith('max');
   });
 
   it('stores the query id <-> cache tags association', async () => {
@@ -90,9 +104,7 @@ describe('executeQuery', () => {
     await executeQuery(POST_QUERY, { slug: 'two' });
     await executeQuery(OTHER_QUERY);
 
-    const ids = rawExecuteQuery.mock.calls.map(
-      ([, options]) => options.requestInitOptions.next.tags[0],
-    );
+    const ids = cacheTag.mock.calls.map(([queryId]) => queryId);
 
     expect(new Set(ids).size).toBe(3);
     expect(ids[2]).toBe(expectedQueryId(OTHER_QUERY));
@@ -117,10 +129,56 @@ describe('executeQuery', () => {
     );
   });
 
+  it('keeps the rows of a Vercel preview deployment apart from production', async () => {
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('VERCEL_GIT_COMMIT_REF', 'my-branch');
+
+    await executeQuery(OTHER_QUERY);
+
+    expect(storeQueryCacheTags).toHaveBeenCalledWith(
+      expectedQueryId(OTHER_QUERY, undefined, 'my-branch'),
+      ['tag-a', 'tag-b'],
+    );
+  });
+
   it('propagates API errors', async () => {
     rawExecuteQuery.mockRejectedValue(new Error('boom'));
 
     await expect(executeQuery(OTHER_QUERY)).rejects.toThrow('boom');
+    expect(storeQueryCacheTags).not.toHaveBeenCalled();
+  });
+});
+
+describe('executeQueryWithTimeBasedCache', () => {
+  beforeEach(() => {
+    vi.stubEnv('PUBLIC_DATOCMS_API_TOKEN', 'cda-token');
+    rawExecuteQuery.mockResolvedValue([
+      { allPosts: [] },
+      mockResponse('tag-a tag-b'),
+    ]);
+  });
+
+  it('caches for one hour and stays out of reach of the webhook', async () => {
+    const result = await executeQueryWithTimeBasedCache(OTHER_QUERY);
+
+    expect(result.data).toEqual({ allPosts: [] });
+    expect(cacheLife).toHaveBeenCalledWith('hours');
+    expect(cacheTag).toHaveBeenCalledWith('datocms');
+    expect(storeQueryCacheTags).not.toHaveBeenCalled();
+    expect(rawExecuteQuery.mock.calls[0][1].returnCacheTags).toBeUndefined();
+  });
+});
+
+describe('executeQueryWithoutCache', () => {
+  it('returns the data without touching the cache', async () => {
+    vi.stubEnv('PUBLIC_DATOCMS_API_TOKEN', 'cda-token');
+    rawExecuteQuery.mockResolvedValue([{ allPosts: [] }, mockResponse(null)]);
+
+    expect(await executeQueryWithoutCache(OTHER_QUERY)).toEqual({
+      allPosts: [],
+    });
+    expect(cacheTag).not.toHaveBeenCalled();
+    expect(cacheLife).not.toHaveBeenCalled();
     expect(storeQueryCacheTags).not.toHaveBeenCalled();
   });
 });

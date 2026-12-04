@@ -20,8 +20,6 @@ import { NextResponse } from 'next/server';
 import type { CacheTag } from '@/lib/cache-tags';
 import { deleteQueries, queriesReferencingCacheTags } from '@/lib/database';
 
-export const dynamic = 'force-dynamic'; // defaults to auto
-
 type CdaCacheTagsInvalidateWebhook = {
   entity_type: 'cda_cache_tags';
   event_type: 'invalidate';

@@ -1,6 +1,19 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { e2eConfig } from './config.ts';
-import { cacheTagsInTooltip, generatedAt, mockCda } from './helpers.ts';
+import { cacheTagsInTooltip, mockCda, settle, visit } from './helpers.ts';
+
+/*
+ * A page starts streaming its static shell before it knows if the record
+ * exists, so the status is already 200 when `notFound()` runs. Next.js then
+ * shows the not-found page and tells search engines not to index it.
+ */
+const expectNotFoundPage = async (page: Page) => {
+  await expect(page.getByText('This page could not be found')).toBeVisible();
+  await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute(
+    'content',
+    'noindex',
+  );
+};
 
 test.beforeAll(async ({ request }) => {
   // Start from the pristine content and a fully invalidated cache.
@@ -59,20 +72,32 @@ test.describe('homepage', () => {
       'post:post-3',
       'post:post-2',
     ]);
-
-    expect(await cacheTagsInTooltip(page, 'nav a[data-tooltip]')).toEqual([
-      'site',
-      'post-list',
-    ]);
   });
 
-  test('prints the time the page was generated', async ({ page }) => {
-    await page.goto('/');
+  test('explains how each part of the page is cached, on demand', async ({
+    page,
+  }) => {
+    await visit(page, '/posts/second-post');
 
-    const timestamp = await generatedAt(page);
+    const titles = page.locator('.cache-boundary__title');
+    await expect(titles).toHaveCount(4);
+    for (const title of await titles.all()) await expect(title).toBeHidden();
 
-    expect(timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-    expect(Date.now() - Date.parse(timestamp)).toBeLessThan(10 * 60 * 1000);
+    await page.getByRole('button', { name: 'Show cache boundaries' }).click();
+
+    await expect(titles).toHaveText([
+      'Static shell',
+      'Cached for one hour',
+      'Cached until DatoCMS says so',
+      'Streamed on every visit, from a shared cache',
+    ]);
+    for (const title of await titles.all()) await expect(title).toBeVisible();
+    await expect(
+      page.locator('[data-cache-boundary="streamed"] .cache-boundary__label a'),
+    ).toHaveText(["Next.js: 'use cache: remote'", 'Vercel: Runtime Cache']);
+
+    await page.getByRole('button', { name: 'Hide cache boundaries' }).click();
+    for (const title of await titles.all()) await expect(title).toBeHidden();
   });
 });
 
@@ -141,10 +166,10 @@ test.describe('post page', () => {
     await expect(page.getByText('Written by')).toHaveCount(0);
   });
 
-  test('returns a 404 for unknown posts', async ({ page }) => {
-    const response = await page.goto('/posts/does-not-exist');
+  test('shows the not-found page for unknown posts', async ({ page }) => {
+    await page.goto('/posts/does-not-exist');
 
-    expect(response?.status()).toBe(404);
+    await expectNotFoundPage(page);
   });
 });
 
@@ -165,10 +190,10 @@ test.describe('author page', () => {
     ).toEqual(['site', 'author:author-1']);
   });
 
-  test('returns a 404 for unknown authors', async ({ page }) => {
-    const response = await page.goto('/authors/nobody');
+  test('shows the not-found page for unknown authors', async ({ page }) => {
+    await page.goto('/authors/nobody');
 
-    expect(response?.status()).toBe(404);
+    await expectNotFoundPage(page);
   });
 });
 
@@ -184,22 +209,27 @@ test.describe('browser health', () => {
       }
     });
     page.on('pageerror', (error) => issues.push(`pageerror: ${error.message}`));
-    page.on('requestfailed', (request) =>
-      issues.push(
-        `requestfailed: ${request.url()} ${request.failure()?.errorText}`,
-      ),
-    );
+    page.on('requestfailed', (request) => {
+      const errorText = request.failure()?.errorText;
+
+      // The router aborts the data requests of a page when the visitor
+      // leaves it, e.g. the stream of its sibling links. That is harmless.
+      if (errorText === 'net::ERR_ABORTED' && request.url().includes('_rsc='))
+        return;
+
+      issues.push(`requestfailed: ${request.url()} ${errorText}`);
+    });
     page.on('response', (response) => {
       if (response.status() >= 400)
         issues.push(`http ${response.status()}: ${response.url()}`);
     });
 
-    await page.goto('/', { waitUntil: 'networkidle' });
-    await page.goto('/posts/second-post', { waitUntil: 'networkidle' });
-    await page.goto('/authors/author-1', { waitUntil: 'networkidle' });
+    await visit(page, '/');
+    await visit(page, '/posts/second-post');
+    await visit(page, '/authors/author-1');
 
     // Client-side navigations too (hydration, prefetching, RSC payloads).
-    await page.goto('/', { waitUntil: 'networkidle' });
+    await visit(page, '/');
     await page.getByRole('link', { name: 'Most recent post' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'Fourth post',
@@ -208,7 +238,7 @@ test.describe('browser health', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'Jane Doe',
     );
-    await page.waitForLoadState('networkidle');
+    await settle();
 
     expect(issues).toEqual([]);
   });

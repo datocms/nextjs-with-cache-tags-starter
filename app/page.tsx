@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import CacheBoundary, { timeOfDay } from '@/components/CacheBoundary';
 
 import { executeQuery } from '@/lib/fetch-content';
 import { graphql } from '@/lib/graphql';
@@ -14,16 +15,19 @@ const RECENT_POSTS_QUERY = graphql(`
   }
 `);
 
-// See app/layout.tsx: pre-rendered and cached until a cache tag is invalidated.
-export const dynamic = 'force-static';
-
 export default async function Home() {
-  const { data, cacheTags } = await executeQuery(RECENT_POSTS_QUERY);
+  const { data, cacheTags, cachedAt } = await executeQuery(RECENT_POSTS_QUERY);
 
   const { recentPosts } = data;
 
   return (
-    <>
+    <CacheBoundary
+      kind="tags"
+      facts={[
+        `Fetched at ${timeOfDay(cachedAt)}`,
+        `${cacheTags.length} DatoCMS cache tags`,
+      ]}
+    >
       <hgroup>
         <p>
           <small>
@@ -59,6 +63,6 @@ export default async function Home() {
           </li>
         ))}
       </ul>
-    </>
+    </CacheBoundary>
   );
 }

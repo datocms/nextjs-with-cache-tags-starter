@@ -3,11 +3,10 @@
  *  can be useful to start from a clean slate in case of problems.
  */
 
-import { revalidatePath } from 'next/cache';
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { truncateAssociationsTable } from '@/lib/database';
-
-export const dynamic = 'force-dynamic'; // defaults to auto
+import { EVERY_QUERY_TAG } from '@/lib/fetch-content';
 
 export async function POST(request: Request) {
   if (request.headers.get('Webhook-Token') !== process.env.WEBHOOK_TOKEN) {
@@ -20,7 +19,7 @@ export async function POST(request: Request) {
     );
   }
 
-  revalidatePath('/', 'layout');
+  revalidateTag(EVERY_QUERY_TAG, { expire: 0 });
 
   await truncateAssociationsTable();
 

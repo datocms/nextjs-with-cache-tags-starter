@@ -209,6 +209,18 @@ const resolveOperation = (
       };
     }
 
+    case 'AllPostSlugs':
+      return {
+        data: { allPosts: posts.map(({ slug }) => ({ slug })) },
+        cacheTags: ['site', 'post-list'],
+      };
+
+    case 'AllAuthorIds':
+      return {
+        data: { allAuthors: state.authors.map(({ id }) => ({ id })) },
+        cacheTags: ['site', 'author-list'],
+      };
+
     default:
       throw new Error(`Unknown GraphQL operation: ${operationName}`);
   }

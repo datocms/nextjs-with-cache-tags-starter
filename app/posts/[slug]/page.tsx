@@ -1,10 +1,13 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
 import { StructuredText } from 'react-datocms';
+import CacheBoundary, { timeOfDay } from '@/components/CacheBoundary';
+import PostNavigation from '@/components/PostNavigation';
 import ContentImage from '@/components/ResponsiveImage';
 import { Content, readContentFragment } from '@/fragments/content';
 import { ResponsiveImage } from '@/fragments/responsive-image';
-import { executeQuery } from '@/lib/fetch-content';
+import { executeQuery, executeQueryWithoutCache } from '@/lib/fetch-content';
 import { graphql } from '@/lib/graphql';
 
 const CURRENT_POST_QUERY = graphql(
@@ -33,145 +36,116 @@ const CURRENT_POST_QUERY = graphql(
   [Content, ResponsiveImage],
 );
 
-const PREVIOUS_AND_NEXT_POSTS_QUERY = graphql(`
-  query PreviousAndNextPosts($firstPublishedAt: DateTime, $slug: String) {
-    previousPost: post(
-      orderBy: _firstPublishedAt_DESC
-      filter: {
-        slug: { neq: $slug }
-        _firstPublishedAt: { lt: $firstPublishedAt }
-      }
-    ) {
-      id
-      title
-      slug
-    }
-
-    nextPost: post(
-      orderBy: _firstPublishedAt_ASC
-      filter: {
-        slug: { neq: $slug }
-        _firstPublishedAt: { gt: $firstPublishedAt }
-      }
-    ) {
-      id
-      title
+const ALL_POST_SLUGS_QUERY = graphql(`
+  query AllPostSlugs {
+    allPosts(first: 100, orderBy: _firstPublishedAt_DESC) {
       slug
     }
   }
 `);
 
-// See app/layout.tsx: pre-rendered and cached until a cache tag is invalidated.
-export const dynamic = 'force-static';
-
 type Props = {
   params: Promise<{ slug: string }>;
 };
 
-async function Page({ params }: Props) {
+/*
+ * The posts to prerender at build time. Any other post is rendered on its
+ * first visit, and cached from then on.
+ */
+export async function generateStaticParams() {
+  const { allPosts } = await executeQueryWithoutCache(ALL_POST_SLUGS_QUERY);
+
+  return allPosts.map(({ slug }) => ({ slug }));
+}
+
+/*
+ * `params` is only known when someone visits the page, so we read it inside a
+ * `<Suspense>` boundary. On the first visit to a post, Next.js sends the
+ * fallback, streams the content, and then caches the full page for that URL.
+ */
+function Page({ params }: Props) {
+  return (
+    <Suspense fallback={<p aria-busy="true">Loading post…</p>}>
+      <Post params={params} />
+    </Suspense>
+  );
+}
+
+async function Post({ params }: Props) {
   const { slug } = await params;
 
-  const { data: currentPostData, cacheTags: currentPostTags } =
-    await executeQuery(CURRENT_POST_QUERY, { slug });
+  const {
+    data: currentPostData,
+    cacheTags: currentPostTags,
+    cachedAt,
+  } = await executeQuery(CURRENT_POST_QUERY, { slug });
 
   const { currentPost } = currentPostData;
 
   if (!currentPost) notFound();
 
-  const { _firstPublishedAt: firstPublishedAt } = currentPost;
-
-  const {
-    data: previousAndNextPostsData,
-    cacheTags: previousAndNextPostsTags,
-  } = await executeQuery(PREVIOUS_AND_NEXT_POSTS_QUERY, {
-    firstPublishedAt,
-    slug,
-  });
-
-  const { previousPost, nextPost } = previousAndNextPostsData;
-
   return (
     <>
-      {currentPost.coverImage?.responsiveImage && (
-        <section>
-          <ContentImage
-            responsiveImage={currentPost.coverImage.responsiveImage}
+      <CacheBoundary
+        kind="tags"
+        facts={[
+          `Fetched at ${timeOfDay(cachedAt)}`,
+          `${currentPostTags.length} DatoCMS cache tags`,
+        ]}
+      >
+        {currentPost.coverImage?.responsiveImage && (
+          <section>
+            <ContentImage
+              responsiveImage={currentPost.coverImage.responsiveImage}
+            />
+          </section>
+        )}
+        <header>
+          <h1>
+            <span
+              data-tooltip={`The content of this page is generated with a GraphQL query that also returned these cache tags: "${currentPostTags.join(
+                ', ',
+              )}"`}
+              data-placement="bottom"
+              data-flexible-content
+            >
+              {currentPost.title}
+            </span>
+          </h1>
+        </header>
+
+        {currentPost.content && (
+          <StructuredText
+            data={readContentFragment(currentPost.content)}
+            renderBlock={({ record }) => {
+              switch (record.__typename) {
+                case 'ImageBlockRecord':
+                  return record.image?.responsiveImage ? (
+                    <ContentImage
+                      responsiveImage={record.image.responsiveImage}
+                    />
+                  ) : null;
+                default:
+                  return null;
+              }
+            }}
           />
-        </section>
-      )}
-      <header>
-        <h1>
-          <span
-            data-tooltip={`The content of this page is generated with a GraphQL query that also returned these cache tags: "${currentPostTags.join(
-              ', ',
-            )}"`}
-            data-placement="bottom"
-            data-flexible-content
-          >
-            {currentPost.title}
-          </span>
-        </h1>
-      </header>
+        )}
 
-      {currentPost.content && (
-        <StructuredText
-          data={readContentFragment(currentPost.content)}
-          renderBlock={({ record }) => {
-            switch (record.__typename) {
-              case 'ImageBlockRecord':
-                return record.image?.responsiveImage ? (
-                  <ContentImage
-                    responsiveImage={record.image.responsiveImage}
-                  />
-                ) : null;
-              default:
-                return null;
-            }
-          }}
-        />
-      )}
-
-      {currentPost.author && (
-        <p>
-          Written by{' '}
-          <Link href={`/authors/${currentPost.author.id}`} role="button">
-            {currentPost.author.name}
-          </Link>
-        </p>
-      )}
-
-      <h2>
-        <span
-          data-tooltip={`The content of this section is generated with a GraphQL query that also returned these cache tags: "${previousAndNextPostsTags.join(
-            ', ',
-          )}"`}
-          data-placement="bottom"
-          data-flexible-content
-        >
-          Siblings posts
-        </span>
-      </h2>
-
-      <div className="grid">
-        <div>
-          Previous:{' '}
-          {previousPost ? (
-            <Link href={`/posts/${previousPost.slug}`}>
-              {previousPost.title}
+        {currentPost.author && (
+          <p>
+            Written by{' '}
+            <Link href={`/authors/${currentPost.author.id}`} role="button">
+              {currentPost.author.name}
             </Link>
-          ) : (
-            '—'
-          )}
-        </div>
-        <div>
-          Next:{' '}
-          {nextPost ? (
-            <Link href={`/posts/${nextPost.slug}`}>{nextPost.title}</Link>
-          ) : (
-            '—'
-          )}
-        </div>
-      </div>
+          </p>
+        )}
+      </CacheBoundary>
+
+      <PostNavigation
+        slug={slug}
+        firstPublishedAt={currentPost._firstPublishedAt}
+      />
     </>
   );
 }

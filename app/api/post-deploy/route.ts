@@ -7,8 +7,6 @@
 import { ApiError, buildClient, type Client } from '@datocms/cma-client';
 import { NextResponse } from 'next/server';
 
-export const dynamic = 'force-dynamic'; // defaults to auto
-
 const cors = {
   headers: {
     'Access-Control-Allow-Origin': '*',

@@ -120,9 +120,9 @@ test('post and author pages render real content', async ({ page }) => {
   }
 });
 
-test('unknown posts return a 404', async ({ page }) => {
-  const response = await page.goto('/posts/this-post-does-not-exist');
-  expect(response?.status()).toBe(404);
+test('unknown posts show the not-found page', async ({ page }) => {
+  await page.goto('/posts/this-post-does-not-exist');
+  await expect(page.getByText('This page could not be found')).toBeVisible();
 });
 
 test('editing a record and firing the webhook refreshes the page', async ({

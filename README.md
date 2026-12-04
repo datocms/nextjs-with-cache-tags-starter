@@ -136,15 +136,29 @@ This repository aims to demonstrate how you can selectively invalidate the Next.
 - DatoCMS Cache Tags: [Announcement](https://www.datocms.com/blog/introducing-datocms-cache-tags), [Documentation](https://www.datocms.com/docs/content-delivery-api/cache-tags)
 - Cache Tags with Next.js: [Guide](https://www.datocms.com/docs/next-js/using-cache-tags)
 
-The code essentially consists of two parts that are strongly interdependent:
+The project uses Next.js [Cache Components](https://nextjs.org/docs/app/getting-started/caching): you cache functions and components with the `'use cache'` directive, and Next.js prerenders their output into the static shell of each page.
+
+On any page, click **Show cache boundaries** (bottom right) to see how each part is cached.
+
+### Three ways to cache a query
+
+A page is regenerated when any cached query in its static shell is invalidated. So each part of a page picks the cache that fits its query. [`lib/fetch-content.ts`](https://github.com/datocms/nextjs-with-cache-tags-starter/blob/main/lib/fetch-content.ts) offers three:
+
+| Part of the page | How it is cached | Why |
+| --- | --- | --- |
+| Post, author, list of recent posts | `executeQuery()`: cached with no expiry, invalidated by the DatoCMS webhook | It must be fresh as soon as an editor publishes |
+| "Most recent post" link ([`LatestPostLink`](https://github.com/datocms/nextjs-with-cache-tags-starter/blob/main/components/LatestPostLink.tsx)) | `executeQueryWithTimeBasedCache()`: cached for one hour, ignored by the webhook | It is on every page, and its query is invalidated by every publication |
+| Previous and next post links ([`PostNavigation`](https://github.com/datocms/nextjs-with-cache-tags-starter/blob/main/components/PostNavigation.tsx)) | Left out of the static shell, streamed on each visit from a `'use cache: remote'` component that the webhook invalidates | They must be fresh at once, but their query is invalidated by every publication |
+
+**Which queries are invalidated by every publication?** DatoCMS tags a query with precise cache tags when it filters by `id`, or with `eq` or `in` on a field that has a Unique validation. A query that lists, sorts or filters a model by a range gets the tag of the whole model, which DatoCMS invalidates each time any record of that model is published, unpublished or deleted. Saving a draft invalidates nothing on the published site.
 
 ### Execution of GraphQL queries
 
-The [`executeQuery()` function](https://github.com/datocms/nextjs-with-cache-tags-starter/blob/main/lib/fetch-content.ts#L20) is responsible for executing a GraphQL query using the DatoCMS Content Delivery API and caching the result. To support cache invalidation, the request is tagged with a unique identifier in the Next.js Data Cache.
+`executeQuery()` executes a GraphQL query using the DatoCMS Content Delivery API and caches the result. To support cache invalidation, the cache entry is tagged with a unique identifier of the query.
 
 The mapping between the unique identifier of the query, and the DatoCMS Cache Tags returned in the response is stored in Turso. We use a [simple table](https://github.com/datocms/nextjs-with-cache-tags-starter/blob/main/schema.sql) made up of just two columns:
 
-* `query_id` (TEXT): A unique identifier for the query, used to tag the request;
+* `query_id` (TEXT): A unique identifier for the query, used to tag the cache entry;
 * `cache_tag` (TEXT): The actual cache tag returned by the query.
 
 You can switch the storage option from Turso to other options by adjusting the code in [`lib/database.ts`](https://github.com/datocms/nextjs-with-cache-tags-starter/blob/main/lib/database.ts).
@@ -155,10 +169,10 @@ The [route handler `/api/invalidate-cache-tags`](https://github.com/datocms/next
 
 Since the `executeQuery()`:
 
-- Tags each GraphQL request with a unique ID in the Next.js Data Cache, and
+- Tags each cached GraphQL query with a unique ID, and
 - Saves the "Query ID <-> Cache Tags" mapping on a Turso database...
 
-The endpoint can find in the database the query IDs associated with the received tags, and use `revalidateTag()` to invalidate the relevant requests. Since Next.js 16 the function requires a cache-life profile: the endpoint passes `{ expire: 0 }` so that the entries expire immediately, and the next request to any affected page re-generates it.
+The endpoint can find in the database the query IDs associated with the received tags, and use `revalidateTag()` to invalidate the relevant queries. Since Next.js 16 the function requires a cache-life profile: the endpoint passes `{ expire: 0 }` so that the entries expire immediately, and the next request to any affected page re-generates it.
 
 <!--datocms-autoinclude-footer start-->
 
