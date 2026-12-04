@@ -235,14 +235,33 @@ export default function CacheBoundariesOverlay() {
             </>
           );
 
+          // The shell contains everything: a frame goes around the whole
+          // page, and an arrow links its sheet to that frame.
           if (kind === 'shell') {
             return (
               <aside
                 key={kind}
-                className={`${styles.sheet} ${styles.corner}`}
-                style={{ '--cache-color': color } as React.CSSProperties}
+                className={styles.frame}
+                style={
+                  {
+                    '--cache-color': color,
+                    top,
+                    left,
+                    width,
+                    height,
+                  } as React.CSSProperties
+                }
               >
-                {label}
+                <div className={`${styles.sheet} ${styles.framed}`}>
+                  <svg
+                    className={styles.arrow}
+                    viewBox="0 0 48 32"
+                    aria-hidden="true"
+                  >
+                    <path d="M46 2 L6 28 M6 28 L10 16 M6 28 L19 27" />
+                  </svg>
+                  {label}
+                </div>
               </aside>
             );
           }

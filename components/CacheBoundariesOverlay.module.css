@@ -65,15 +65,36 @@
   pointer-events: auto;
 }
 
-/* The shell contains everything: its sheet sits in a corner of the window. */
-.corner {
-  position: fixed;
-  bottom: 1rem;
-  left: 1rem;
+/* The shell contains everything: a frame goes around the whole page... */
+.frame {
+  position: absolute;
   z-index: 20;
-  width: 26rem;
-  max-width: calc(100vw - 2rem);
+  box-sizing: border-box;
+  border: 3px dashed var(--cache-color);
+  pointer-events: none;
+}
+
+/* ...and its sheet stays at the bottom of the page, pointing at the frame. */
+.framed {
+  bottom: 1.5rem;
+  left: 3.5rem;
+  width: 720px;
+  max-width: calc(100% - 5rem);
   border-radius: 0.5rem;
+  pointer-events: auto;
+}
+
+.arrow {
+  position: absolute;
+  bottom: -1.25rem;
+  left: -3.25rem;
+  width: 3rem;
+  height: 2rem;
+  fill: none;
+  stroke: var(--cache-color);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .title {
