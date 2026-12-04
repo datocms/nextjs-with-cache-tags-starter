@@ -116,3 +116,26 @@
 .snippet code {
   padding: 0.5rem 0.75rem;
 }
+
+.settings {
+  margin: 0 0 0.5rem;
+  font-size: inherit;
+}
+
+.settings th,
+.settings td {
+  padding: 0.35rem 0.5rem;
+  background: transparent;
+  vertical-align: top;
+}
+
+.settings th {
+  padding-left: 0;
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+.settings code {
+  padding: 0.1rem 0.35rem;
+  font-size: inherit;
+}

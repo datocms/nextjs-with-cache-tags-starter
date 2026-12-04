@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import styles from './CacheBoundariesOverlay.module.css';
 
 /*
@@ -22,6 +22,8 @@ type Boundary = {
   title: string;
   color: string;
   explanation: string;
+  /** The settings behind the mechanism: name, value, and what it does. */
+  settings?: [name: string, value: string, effect: string][];
   /** The smallest code that shows the mechanism, trimmed from this project. */
   snippet: string;
   docs: { label: string; url: string }[];
@@ -75,7 +77,24 @@ revalidateTag(queryId, { expire: 0 });`,
     title: 'Refreshed every minute',
     color: '#b45309',
     explanation:
-      'This query sorts every post, so DatoCMS would invalidate it each time any post is published. Instead it has no tag and a lifetime: one minute after it was fetched, the next visit still gets this link at once, and a fresh one is fetched in the background. After an hour without visits, the next visitor waits for the fresh one.',
+      'This query sorts every post, so DatoCMS would invalidate it each time any post is published. So it has no tag: it lives by the clock, with the three durations of the "minutes" profile.',
+    settings: [
+      [
+        'revalidate',
+        '1 minute',
+        'Older than this: the next visit still gets the cached link at once, and a fresh one is fetched in the background.',
+      ],
+      [
+        'expire',
+        '1 hour',
+        'No visit for this long: the next visitor waits for the fresh link.',
+      ],
+      [
+        'stale',
+        '5 minutes',
+        'How long a browser reuses the link it already has, without asking the server.',
+      ],
+    ],
     snippet: `async function executeQuery(query) {
   'use cache';
   cacheLife('minutes'); // no tag
@@ -169,6 +188,7 @@ export default function CacheBoundariesOverlay() {
   const [isShowingBoundaries, setIsShowingBoundaries] = useState(false);
   const [sheets, setSheets] = useState<Sheet[]>([]);
   const [popoverWidth, setPopoverWidth] = useState(0);
+  const [lowestSheetBottom, setLowestSheetBottom] = useState(0);
   const overlay = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -211,6 +231,17 @@ export default function CacheBoundariesOverlay() {
     };
   }, [isShowingBoundaries]);
 
+  // A sheet can be taller than the part of the page it covers, and end below
+  // the page: the frame of the shell has to grow to contain them all.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measures the sheets these values lay out
+  useLayoutEffect(() => {
+    const bottoms = [
+      ...(overlay.current?.querySelectorAll('[data-cache-sheet]') ?? []),
+    ].map((sheet) => sheet.getBoundingClientRect().bottom + window.scrollY);
+
+    setLowestSheetBottom(Math.max(0, ...bottoms));
+  }, [sheets, popoverWidth, isShowingBoundaries]);
+
   const popovers = sheets.filter(
     ({ kind, height }) => kind !== 'shell' && height < MINIMUM_SHEET_HEIGHT,
   );
@@ -230,7 +261,8 @@ export default function CacheBoundariesOverlay() {
 
       {isShowingBoundaries &&
         sheets.map(({ kind, facts, top, left, width, height }) => {
-          const { title, color, explanation, snippet, docs } = BOUNDARIES[kind];
+          const { title, color, explanation, settings, snippet, docs } =
+            BOUNDARIES[kind];
           const isPopover = popovers.some(
             (popover) => popover.top === top && popover.left === left,
           );
@@ -257,6 +289,22 @@ export default function CacheBoundariesOverlay() {
                 {title}
               </strong>
               <p>{explanation}</p>
+              {settings && (
+                <table className={styles.settings}>
+                  <tbody>
+                    {settings.map(([name, value, effect]) => (
+                      <tr key={name}>
+                        <th scope="row">
+                          <code>{name}</code>
+                          <br />
+                          {value}
+                        </th>
+                        <td>{effect}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
               <pre className={styles.snippet}>
                 <code>{snippet}</code>
               </pre>
@@ -293,7 +341,7 @@ export default function CacheBoundariesOverlay() {
                     top,
                     left,
                     width,
-                    height,
+                    height: Math.max(height, lowestSheetBottom - top + 16),
                   } as React.CSSProperties
                 }
               >
@@ -308,6 +356,7 @@ export default function CacheBoundariesOverlay() {
             <aside
               key={`${kind}-${top}-${left}`}
               className={isPopover ? styles.outline : styles.sheet}
+              data-cache-sheet={isPopover ? undefined : ''}
               style={
                 {
                   '--cache-color': color,
@@ -321,7 +370,10 @@ export default function CacheBoundariesOverlay() {
               }
             >
               {isPopover ? (
-                <div className={`${styles.sheet} ${styles.popover}`}>
+                <div
+                  className={`${styles.sheet} ${styles.popover}`}
+                  data-cache-sheet=""
+                >
                   {label}
                 </div>
               ) : (
