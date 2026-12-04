@@ -281,7 +281,7 @@ export default function CacheBoundariesOverlay() {
           );
 
           // The shell contains everything: a frame goes around the whole
-          // page, and an arrow links its sheet to that frame.
+          // page, and its sheet goes right below that frame.
           if (kind === 'shell') {
             return (
               <aside
@@ -298,13 +298,6 @@ export default function CacheBoundariesOverlay() {
                 }
               >
                 <div className={`${styles.sheet} ${styles.framed}`}>
-                  <svg
-                    className={styles.arrow}
-                    viewBox="0 0 32 48"
-                    aria-hidden="true"
-                  >
-                    <path d="M16 46 L16 4 M16 4 L6 15 M16 4 L26 15" />
-                  </svg>
                   {label}
                 </div>
               </aside>

@@ -75,12 +75,12 @@
   pointer-events: none;
 }
 
-/* ...and its sheet goes below the end of the page, pointing up at the frame. */
+/* ...and its sheet goes at the lower left, right below the frame. */
 .framed {
-  top: calc(100% + 3.5rem);
-  left: 3.5rem;
+  top: calc(100% + 0.75rem);
+  left: 0.75rem;
   width: 720px;
-  max-width: calc(100% - 5rem);
+  max-width: calc(100% - 1.5rem);
   border-radius: 0.5rem;
   pointer-events: auto;
 }
@@ -93,19 +93,6 @@
   left: 0;
   width: 1px;
   height: 14rem;
-}
-
-.arrow {
-  position: absolute;
-  top: -3.25rem;
-  left: 2rem;
-  width: 2rem;
-  height: 3rem;
-  fill: none;
-  stroke: var(--cache-color);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .title {
