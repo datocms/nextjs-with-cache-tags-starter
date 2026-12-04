@@ -57,7 +57,7 @@
   top: calc(100% + 0.75rem);
   right: 0;
   /* Same as POPOVER_WIDTH in the component. */
-  width: 384px;
+  width: 24rem;
   max-width: 90vw;
   border-radius: 0.5rem;
   outline: none;

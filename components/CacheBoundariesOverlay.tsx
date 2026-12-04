@@ -78,7 +78,7 @@ revalidateTag(queryId, { expire: 0 });`,
       'This query sorts every post, so DatoCMS would invalidate it each time any post is published. It is cached for one hour instead, and the webhook ignores it: the link can lag, but it never makes other pages regenerate.',
     snippet: `async function executeQuery(query) {
   'use cache';
-  cacheLife('hours'); // and no tag
+  cacheLife('hours'); // no tag
   return fetchFromDatoCMS(query);
 }`,
     docs: [
@@ -126,7 +126,8 @@ async function CachedLinks() {
 
 /** Below this height, a sheet can't hold its text: it hangs under the element. */
 const MINIMUM_SHEET_HEIGHT = 140;
-const POPOVER_WIDTH = 384;
+/** In rem, like the page's text. Same as `.popover` in the stylesheet. */
+const POPOVER_WIDTH = 24;
 
 type Sheet = {
   kind: Kind;
@@ -167,12 +168,21 @@ const measureSheets = (): Sheet[] =>
 export default function CacheBoundariesOverlay() {
   const [isShowingBoundaries, setIsShowingBoundaries] = useState(false);
   const [sheets, setSheets] = useState<Sheet[]>([]);
+  const [popoverWidth, setPopoverWidth] = useState(0);
   const overlay = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!isShowingBoundaries) return;
 
-    const measure = () => setSheets(measureSheets());
+    const measure = () => {
+      setSheets(measureSheets());
+      setPopoverWidth(
+        POPOVER_WIDTH *
+          Number.parseFloat(
+            getComputedStyle(document.documentElement).fontSize,
+          ),
+      );
+    };
 
     measure();
 
@@ -237,7 +247,7 @@ export default function CacheBoundariesOverlay() {
               )
               .map(
                 (popover) =>
-                  left + width - (popover.left + popover.width - POPOVER_WIDTH),
+                  left + width - (popover.left + popover.width - popoverWidth),
               ),
           );
 
