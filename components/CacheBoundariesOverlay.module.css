@@ -119,3 +119,13 @@
 .facts li {
   font-family: var(--pico-font-family-monospace);
 }
+
+.snippet {
+  margin: 0 0 0.5rem;
+  overflow-x: auto;
+  font-size: 0.75rem;
+}
+
+.snippet code {
+  padding: 0.5rem 0.75rem;
+}

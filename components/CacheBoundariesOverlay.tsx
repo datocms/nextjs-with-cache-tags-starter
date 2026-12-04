@@ -22,6 +22,8 @@ type Boundary = {
   title: string;
   color: string;
   explanation: string;
+  /** The smallest code that shows the mechanism, trimmed from this project. */
+  snippet: string;
   docs: { label: string; url: string }[];
 };
 
@@ -31,6 +33,8 @@ const BOUNDARIES: Record<Kind, Boundary> = {
     color: '#6b7280',
     explanation:
       'This page is prerendered HTML, served from the CDN without running any code. The output of every cached component is baked into it, so the page is regenerated when one of them is invalidated.',
+    snippet: `// next.config.mjs
+const nextConfig = { cacheComponents: true };`,
     docs: [
       {
         label: 'Next.js: Prerendering',
@@ -47,6 +51,15 @@ const BOUNDARIES: Record<Kind, Boundary> = {
     color: '#15803d',
     explanation:
       'This content is cached with no expiry and tagged with the ID of its query. When an editor publishes a change, the DatoCMS webhook invalidates only the queries that returned the changed records.',
+    snippet: `async function executeQuery(query) {
+  'use cache';
+  cacheLife('max');
+  cacheTag(queryId);
+  return fetchFromDatoCMS(query);
+}
+
+// In the webhook:
+revalidateTag(queryId, { expire: 0 });`,
     docs: [
       {
         label: 'Next.js: cacheTag',
@@ -63,6 +76,11 @@ const BOUNDARIES: Record<Kind, Boundary> = {
     color: '#b45309',
     explanation:
       'This query sorts every post, so DatoCMS would invalidate it each time any post is published. It is cached for one hour instead, and the webhook ignores it: the link can lag, but it never makes other pages regenerate.',
+    snippet: `async function executeQuery(query) {
+  'use cache';
+  cacheLife('hours'); // and no tag
+  return fetchFromDatoCMS(query);
+}`,
     docs: [
       {
         label: 'Next.js: cacheLife',
@@ -79,6 +97,20 @@ const BOUNDARIES: Record<Kind, Boundary> = {
     color: '#7e22ce',
     explanation:
       'This part is left out of the static shell and streamed into the page on each visit. Its output comes from a cache shared by all server instances, which the DatoCMS webhook invalidates. Publishing a post refreshes these links without regenerating any page.',
+    snippet: `<Suspense fallback={<Loading />}>
+  <Links />
+</Suspense>
+
+async function Links() {
+  await connection(); // per visit
+  return <CachedLinks />;
+}
+
+async function CachedLinks() {
+  'use cache: remote';
+  cacheTag(queryId);
+  // ...fetch and render
+}`,
     docs: [
       {
         label: "Next.js: 'use cache: remote'",
@@ -188,7 +220,7 @@ export default function CacheBoundariesOverlay() {
 
       {isShowingBoundaries &&
         sheets.map(({ kind, facts, top, left, width, height }) => {
-          const { title, color, explanation, docs } = BOUNDARIES[kind];
+          const { title, color, explanation, snippet, docs } = BOUNDARIES[kind];
           const isPopover = popovers.some(
             (popover) => popover.top === top && popover.left === left,
           );
@@ -215,6 +247,9 @@ export default function CacheBoundariesOverlay() {
                 {title}
               </strong>
               <p>{explanation}</p>
+              <pre className={styles.snippet}>
+                <code>{snippet}</code>
+              </pre>
               {facts.length > 0 && (
                 <ul className={styles.facts}>
                   {facts.map((fact) => (
