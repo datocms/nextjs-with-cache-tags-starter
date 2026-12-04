@@ -17,7 +17,7 @@ const LAST_POST_QUERY = graphql(`
  * Its query sorts every post, so DatoCMS tags it with the whole "post"
  * collection, which is invalidated every time any post is published. If we
  * cached it like the other queries, each publication would regenerate every
- * page of the site. A link that can be one hour late is a fair price to avoid
+ * page of the site. A link that can be a minute late is a fair price to avoid
  * that: see `executeQueryWithTimeBasedCache()`.
  */
 export default async function LatestPostLink() {

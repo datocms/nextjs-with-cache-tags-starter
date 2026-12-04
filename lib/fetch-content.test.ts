@@ -158,11 +158,11 @@ describe('executeQueryWithTimeBasedCache', () => {
     ]);
   });
 
-  it('caches for one hour and stays out of reach of the webhook', async () => {
+  it('refreshes every minute and stays out of reach of the webhook', async () => {
     const result = await executeQueryWithTimeBasedCache(OTHER_QUERY);
 
     expect(result.data).toEqual({ allPosts: [] });
-    expect(cacheLife).toHaveBeenCalledWith('hours');
+    expect(cacheLife).toHaveBeenCalledWith('minutes');
     expect(cacheTag).toHaveBeenCalledWith('datocms');
     expect(storeQueryCacheTags).not.toHaveBeenCalled();
     expect(rawExecuteQuery.mock.calls[0][1].returnCacheTags).toBeUndefined();

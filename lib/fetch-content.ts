@@ -17,7 +17,7 @@ import { storeQueryCacheTags } from './database';
  * 1. `executeQuery()`: cached until DatoCMS says the content changed.
  * 2. `fetchAndTagQuery()`: the same, for a component that is itself cached
  *    (see `components/PostNavigation.tsx`).
- * 3. `executeQueryWithTimeBasedCache()`: cached for one hour, no webhook.
+ * 3. `executeQueryWithTimeBasedCache()`: refreshed every minute, no webhook.
  *
  * `executeQueryWithoutCache()` is for `generateStaticParams()`, which only
  * runs at build time.
@@ -109,16 +109,27 @@ export async function fetchAndTagQuery<
 }
 
 /*
- * 3. CACHED FOR ONE HOUR
+ * 3. REFRESHED EVERY MINUTE
  *
- * Executes a GraphQL query and caches the result for one hour: after that,
- * the next visitor still gets the cached result while Next.js fetches a fresh
- * one in the background (the "stale-while-revalidate" pattern).
+ * Executes a GraphQL query and caches the result with the `minutes` profile
+ * of `cacheLife()`, which sets three durations:
+ *
+ * - `revalidate`, 1 minute: a visit after that still gets the cached result
+ *   at once, and makes Next.js fetch a fresh one in the background (the
+ *   "stale-while-revalidate" pattern);
+ * - `expire`, 1 hour: if nobody visited for that long, the next visitor waits
+ *   for the fresh result instead;
+ * - `stale`, 5 minutes: how long the router in the browser reuses what it
+ *   already has, without asking the server.
  *
  * Use it for content that can lag behind, when the query would otherwise be
  * invalidated too often. A query that sorts or lists a whole model is
  * invalidated every time any record of that model is published. Tagging it
  * like the others would regenerate every page that shows its result.
+ *
+ * A page can't outlive the shortest-lived entry in its static shell: with this
+ * query in the layout, every page is refreshed in the background at most once
+ * a minute. That is cheap, because the other queries stay cached.
  *
  * The entry has no Query ID tag and nothing is stored in the database, so the
  * "Cache Tags Invalidation" webhook never touches it.
@@ -129,7 +140,7 @@ export async function executeQueryWithTimeBasedCache<
 >(query: TadaDocumentNode<Result, Variables>, variables?: Variables) {
   'use cache';
 
-  cacheLife('hours');
+  cacheLife('minutes');
   cacheTag(EVERY_QUERY_TAG);
 
   const [data] = await rawExecuteQuery(query, {

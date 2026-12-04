@@ -89,7 +89,7 @@ test.describe('homepage', () => {
 
     await expect(titles).toHaveText([
       'Static shell',
-      'Cached for one hour',
+      'Refreshed every minute',
       'Cached until DatoCMS says so',
       'Streamed on every visit, from a shared cache',
     ]);

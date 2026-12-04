@@ -72,13 +72,13 @@ revalidateTag(queryId, { expire: 0 });`,
     ],
   },
   time: {
-    title: 'Cached for one hour',
+    title: 'Refreshed every minute',
     color: '#b45309',
     explanation:
-      'This query sorts every post, so DatoCMS would invalidate it each time any post is published. It is cached for one hour instead, and the webhook ignores it: the link can lag, but it never makes other pages regenerate.',
+      'This query sorts every post, so DatoCMS would invalidate it each time any post is published. Instead it has no tag and a lifetime: one minute after it was fetched, the next visit still gets this link at once, and a fresh one is fetched in the background. After an hour without visits, the next visitor waits for the fresh one.',
     snippet: `async function executeQuery(query) {
   'use cache';
-  cacheLife('hours'); // no tag
+  cacheLife('minutes'); // no tag
   return fetchFromDatoCMS(query);
 }`,
     docs: [
