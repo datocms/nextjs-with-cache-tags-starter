@@ -74,9 +74,9 @@
   pointer-events: none;
 }
 
-/* ...and its sheet stays at the bottom of the page, pointing at the frame. */
+/* ...and its sheet goes below the end of the page, pointing up at the frame. */
 .framed {
-  bottom: 1.5rem;
+  top: calc(100% + 3.5rem);
   left: 3.5rem;
   width: 720px;
   max-width: calc(100% - 5rem);
@@ -84,12 +84,22 @@
   pointer-events: auto;
 }
 
+/* Room to scroll the last sheets clear of the button. */
+.framed::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 1px;
+  height: 14rem;
+}
+
 .arrow {
   position: absolute;
-  bottom: -1.25rem;
-  left: -3.25rem;
-  width: 3rem;
-  height: 2rem;
+  top: -3.25rem;
+  left: 2rem;
+  width: 2rem;
+  height: 3rem;
   fill: none;
   stroke: var(--cache-color);
   stroke-width: 3;

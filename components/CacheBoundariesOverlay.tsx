@@ -255,10 +255,10 @@ export default function CacheBoundariesOverlay() {
                 <div className={`${styles.sheet} ${styles.framed}`}>
                   <svg
                     className={styles.arrow}
-                    viewBox="0 0 48 32"
+                    viewBox="0 0 32 48"
                     aria-hidden="true"
                   >
-                    <path d="M46 2 L6 28 M6 28 L10 16 M6 28 L19 27" />
+                    <path d="M16 46 L16 4 M16 4 L6 15 M16 4 L26 15" />
                   </svg>
                   {label}
                 </div>
