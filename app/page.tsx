@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import CacheBoundary, { timeOfDay } from '@/components/CacheBoundary';
 
 import { executeQuery } from '@/lib/fetch-content';
 import { graphql } from '@/lib/graphql';
+import { timeOfDay } from '@/lib/time-of-day';
 
 const RECENT_POSTS_QUERY = graphql(`
   query RecentPosts {
@@ -21,12 +21,9 @@ export default async function Home() {
   const { recentPosts } = data;
 
   return (
-    <CacheBoundary
-      kind="tags"
-      facts={[
-        `Fetched at ${timeOfDay(cachedAt)}`,
-        `${cacheTags.length} DatoCMS cache tags`,
-      ]}
+    <div
+      data-cache-boundary="tags"
+      data-cache-facts={`Fetched at ${timeOfDay(cachedAt)}|${cacheTags.length} DatoCMS cache tags`}
     >
       <hgroup>
         <p>
@@ -63,6 +60,6 @@ export default async function Home() {
           </li>
         ))}
       </ul>
-    </CacheBoundary>
+    </div>
   );
 }

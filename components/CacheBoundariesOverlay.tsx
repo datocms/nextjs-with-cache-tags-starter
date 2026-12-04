@@ -1,0 +1,278 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import styles from './CacheBoundariesOverlay.module.css';
+
+/*
+ * For educational purposes only: you don't need any of this in a real project.
+ * To remove it, delete `<CacheBoundariesOverlay />` from `app/layout.tsx`.
+ *
+ * Adds a "Show cache boundaries" button. When it is on, every element of the
+ * page that has a `data-cache-boundary` attribute gets a translucent sheet
+ * laid over it, which explains how that part of the page is cached.
+ *
+ * The button and the sheets all live inside the single `<div>` this component
+ * renders. The page itself only carries the `data-cache-*` attributes, which
+ * do nothing without this component, so showing the sheets never moves it.
+ */
+
+type Kind = 'shell' | 'tags' | 'time' | 'streamed';
+
+type Boundary = {
+  title: string;
+  color: string;
+  explanation: string;
+  docs: { label: string; url: string }[];
+};
+
+const BOUNDARIES: Record<Kind, Boundary> = {
+  shell: {
+    title: 'Static shell',
+    color: '#6b7280',
+    explanation:
+      'This page is prerendered HTML, served from the CDN without running any code. The output of every cached component is baked into it, so the page is regenerated when one of them is invalidated.',
+    docs: [
+      {
+        label: 'Next.js: Prerendering',
+        url: 'https://nextjs.org/docs/app/getting-started/caching#prerendering',
+      },
+      {
+        label: 'Vercel: Partial Prerendering',
+        url: 'https://vercel.com/docs/partial-prerendering',
+      },
+    ],
+  },
+  tags: {
+    title: 'Cached until DatoCMS says so',
+    color: '#15803d',
+    explanation:
+      'This content is cached with no expiry and tagged with the ID of its query. When an editor publishes a change, the DatoCMS webhook invalidates only the queries that returned the changed records.',
+    docs: [
+      {
+        label: 'Next.js: cacheTag',
+        url: 'https://nextjs.org/docs/app/api-reference/functions/cacheTag',
+      },
+      {
+        label: 'Vercel: Invalidating the CDN cache by tag',
+        url: 'https://vercel.com/docs/caching/cdn-cache/purge',
+      },
+    ],
+  },
+  time: {
+    title: 'Cached for one hour',
+    color: '#b45309',
+    explanation:
+      'This query sorts every post, so DatoCMS would invalidate it each time any post is published. It is cached for one hour instead, and the webhook ignores it: the link can lag, but it never makes other pages regenerate.',
+    docs: [
+      {
+        label: 'Next.js: cacheLife',
+        url: 'https://nextjs.org/docs/app/api-reference/functions/cacheLife',
+      },
+      {
+        label: 'Vercel: Incremental Static Regeneration',
+        url: 'https://vercel.com/docs/incremental-static-regeneration',
+      },
+    ],
+  },
+  streamed: {
+    title: 'Streamed on every visit, from a shared cache',
+    color: '#7e22ce',
+    explanation:
+      'This part is left out of the static shell and streamed into the page on each visit. Its output comes from a cache shared by all server instances, which the DatoCMS webhook invalidates. Publishing a post refreshes these links without regenerating any page.',
+    docs: [
+      {
+        label: "Next.js: 'use cache: remote'",
+        url: 'https://nextjs.org/docs/app/api-reference/directives/use-cache-remote',
+      },
+      {
+        label: 'Vercel: Runtime Cache',
+        url: 'https://vercel.com/docs/runtime-cache',
+      },
+    ],
+  },
+};
+
+/** Below this height, a sheet can't hold its text: it hangs under the element. */
+const MINIMUM_SHEET_HEIGHT = 140;
+const POPOVER_WIDTH = 384;
+
+type Sheet = {
+  kind: Kind;
+  facts: string[];
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+};
+
+/** Finds every marked element of the page, and where it is in the document. */
+const measureSheets = (): Sheet[] =>
+  [...document.querySelectorAll<HTMLElement>('[data-cache-boundary]')].map(
+    (element) => {
+      const { top, left, width, height } = element.getBoundingClientRect();
+
+      return {
+        kind: element.dataset.cacheBoundary as Kind,
+        // An element states its own facts, and so can the elements inside it
+        // that don't belong to another boundary.
+        facts: [
+          element,
+          ...element.querySelectorAll<HTMLElement>('[data-cache-facts]'),
+        ]
+          .filter(
+            (candidate) =>
+              candidate.closest('[data-cache-boundary]') === element,
+          )
+          .flatMap(({ dataset }) => dataset.cacheFacts?.split('|') ?? []),
+        top: top + window.scrollY,
+        left: left + window.scrollX,
+        width,
+        height,
+      };
+    },
+  );
+
+export default function CacheBoundariesOverlay() {
+  const [isShowingBoundaries, setIsShowingBoundaries] = useState(false);
+  const [sheets, setSheets] = useState<Sheet[]>([]);
+  const overlay = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isShowingBoundaries) return;
+
+    const measure = () => setSheets(measureSheets());
+
+    measure();
+
+    // The page changes under the sheets: streamed parts arrive, the visitor
+    // follows a link, the window is resized...
+    const mutationObserver = new MutationObserver((mutations) => {
+      const isPageMutation = mutations.some(
+        ({ target }) => !overlay.current?.contains(target),
+      );
+
+      if (isPageMutation) measure();
+    });
+    mutationObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-cache-boundary', 'data-cache-facts'],
+    });
+
+    const resizeObserver = new ResizeObserver(measure);
+    resizeObserver.observe(document.body);
+
+    return () => {
+      mutationObserver.disconnect();
+      resizeObserver.disconnect();
+    };
+  }, [isShowingBoundaries]);
+
+  const popovers = sheets.filter(
+    ({ kind, height }) => kind !== 'shell' && height < MINIMUM_SHEET_HEIGHT,
+  );
+
+  return (
+    <div ref={overlay} className={styles.overlay} data-cache-overlay>
+      <button
+        type="button"
+        className={styles.toggle}
+        aria-pressed={isShowingBoundaries}
+        onClick={() => setIsShowingBoundaries((isShowing) => !isShowing)}
+      >
+        {isShowingBoundaries
+          ? 'Hide cache boundaries'
+          : 'Show cache boundaries'}
+      </button>
+
+      {isShowingBoundaries &&
+        sheets.map(({ kind, facts, top, left, width, height }) => {
+          const { title, color, explanation, docs } = BOUNDARIES[kind];
+          const isPopover = popovers.some(
+            (popover) => popover.top === top && popover.left === left,
+          );
+
+          // Keeps the text of a sheet clear of a popover that hangs over it.
+          const coveredWidth = Math.max(
+            0,
+            ...popovers
+              .filter(
+                (popover) =>
+                  !isPopover &&
+                  top < popover.top + popover.height + 300 &&
+                  top + height > popover.top,
+              )
+              .map(
+                (popover) =>
+                  left + width - (popover.left + popover.width - POPOVER_WIDTH),
+              ),
+          );
+
+          const label = (
+            <>
+              <strong className={styles.title} data-cache-overlay-title>
+                {title}
+              </strong>
+              <p>{explanation}</p>
+              {facts.length > 0 && (
+                <ul className={styles.facts}>
+                  {facts.map((fact) => (
+                    <li key={fact}>{fact}</li>
+                  ))}
+                </ul>
+              )}
+              <p>
+                {docs.map(({ label, url }, index) => (
+                  <span key={url}>
+                    {index > 0 && ' · '}
+                    <a href={url} target="_blank" rel="noreferrer">
+                      {label}
+                    </a>
+                  </span>
+                ))}
+              </p>
+            </>
+          );
+
+          if (kind === 'shell') {
+            return (
+              <aside
+                key={kind}
+                className={`${styles.sheet} ${styles.corner}`}
+                style={{ '--cache-color': color } as React.CSSProperties}
+              >
+                {label}
+              </aside>
+            );
+          }
+
+          return (
+            <aside
+              key={`${kind}-${top}-${left}`}
+              className={isPopover ? styles.outline : styles.sheet}
+              style={
+                {
+                  '--cache-color': color,
+                  top,
+                  left,
+                  width,
+                  minHeight: height,
+                  paddingRight:
+                    coveredWidth > 0 ? coveredWidth + 16 : undefined,
+                } as React.CSSProperties
+              }
+            >
+              {isPopover ? (
+                <div className={`${styles.sheet} ${styles.popover}`}>
+                  {label}
+                </div>
+              ) : (
+                label
+              )}
+            </aside>
+          );
+        })}
+    </div>
+  );
+}

@@ -4,8 +4,7 @@ import Link from 'next/link';
 import '@picocss/pico/css/pico.min.css';
 import './globals.css';
 
-import CacheBoundariesToggle from '@/components/CacheBoundariesToggle';
-import CacheBoundary from '@/components/CacheBoundary';
+import CacheBoundariesOverlay from '@/components/CacheBoundariesOverlay';
 import LatestPostLink from '@/components/LatestPostLink';
 
 /*
@@ -14,8 +13,9 @@ import LatestPostLink from '@/components/LatestPostLink';
  * shell is served with no code execution, until one of the cached entries it
  * contains is invalidated or expires.
  *
- * Each part of a page picks its own way of being cached. Click "Show cache
- * boundaries" on any page to see which one, and read `lib/fetch-content.ts`.
+ * Each part of a page picks its own way of being cached, and says which with
+ * a `data-cache-boundary` attribute. Click "Show cache boundaries" on any page
+ * to see them, and read `lib/fetch-content.ts`.
  */
 
 export const metadata: Metadata = {
@@ -30,35 +30,34 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>
-        <CacheBoundary kind="shell">
-          <header className="container">
-            <nav>
-              <ul>
-                <li>
-                  <strong>DatoCMS starter: a blog example</strong>
-                </li>
-              </ul>
-              <ul>
-                <li>
-                  <Link href="/">Home</Link>
-                </li>
-                <li>
-                  <LatestPostLink />
-                </li>
-              </ul>
-            </nav>
-          </header>
-          <main className="container">{children}</main>
-          <footer className="container">
-            <hr />
-            <p>
-              Click <strong>Show cache boundaries</strong> to see how each part
-              of this page is cached, and when it was last fetched.
-            </p>
-          </footer>
-        </CacheBoundary>
-        <CacheBoundariesToggle />
+      <body data-cache-boundary="shell">
+        <header className="container">
+          <nav>
+            <ul>
+              <li>
+                <strong>DatoCMS starter: a blog example</strong>
+              </li>
+            </ul>
+            <ul>
+              <li>
+                <Link href="/">Home</Link>
+              </li>
+              <li>
+                <LatestPostLink />
+              </li>
+            </ul>
+          </nav>
+        </header>
+        <main className="container">{children}</main>
+        <footer className="container">
+          <hr />
+          <p>
+            Click <strong>Show cache boundaries</strong> to see how each part of
+            this page is cached, and when it was last fetched.
+          </p>
+        </footer>
+        {/* For educational purposes: remove this line in a real project. */}
+        <CacheBoundariesOverlay />
       </body>
     </html>
   );

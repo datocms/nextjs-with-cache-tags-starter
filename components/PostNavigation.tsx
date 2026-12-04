@@ -3,7 +3,7 @@ import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { fetchAndTagQuery } from '@/lib/fetch-content';
 import { graphql } from '@/lib/graphql';
-import CacheBoundary, { timeOfDay } from './CacheBoundary';
+import { timeOfDay } from '@/lib/time-of-day';
 
 const PREVIOUS_AND_NEXT_POSTS_QUERY = graphql(`
   query PreviousAndNextPosts($firstPublishedAt: DateTime, $slug: String) {
@@ -72,12 +72,12 @@ async function StreamedPostNavigation(props: Props) {
   await connection();
 
   return (
-    <CacheBoundary
-      kind="streamed"
-      facts={[`Streamed at ${timeOfDay(new Date().toISOString())}`]}
+    <div
+      data-cache-boundary="streamed"
+      data-cache-facts={`Streamed at ${timeOfDay(new Date().toISOString())}`}
     >
       <CachedPostNavigation {...props} />
-    </CacheBoundary>
+    </div>
   );
 }
 
@@ -92,7 +92,7 @@ async function CachedPostNavigation({ slug, firstPublishedAt }: Props) {
   const { previousPost, nextPost } = data;
 
   return (
-    <section data-cached-at={cachedAt}>
+    <section data-cache-facts={`Rendered and cached at ${timeOfDay(cachedAt)}`}>
       <h2>
         <span
           data-tooltip={`The content of this section is generated with a GraphQL query that also returned these cache tags: "${cacheTags.join(
@@ -125,10 +125,6 @@ async function CachedPostNavigation({ slug, firstPublishedAt }: Props) {
           )}
         </div>
       </div>
-
-      <p className="cache-boundary__fact">
-        <small>Rendered and cached at {timeOfDay(cachedAt)}</small>
-      </p>
     </section>
   );
 }

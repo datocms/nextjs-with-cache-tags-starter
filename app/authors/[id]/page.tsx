@@ -1,10 +1,10 @@
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
-import CacheBoundary, { timeOfDay } from '@/components/CacheBoundary';
 import ContentImage from '@/components/ResponsiveImage';
 import { ResponsiveImage } from '@/fragments/responsive-image';
 import { executeQuery, executeQueryWithoutCache } from '@/lib/fetch-content';
 import { graphql } from '@/lib/graphql';
+import { timeOfDay } from '@/lib/time-of-day';
 
 const AUTHOR_QUERY = graphql(
   `
@@ -73,12 +73,9 @@ async function Author({ params }: Props) {
   if (!author) notFound();
 
   return (
-    <CacheBoundary
-      kind="tags"
-      facts={[
-        `Fetched at ${timeOfDay(cachedAt)}`,
-        `${authorTags.length} DatoCMS cache tags`,
-      ]}
+    <div
+      data-cache-boundary="tags"
+      data-cache-facts={`Fetched at ${timeOfDay(cachedAt)}|${authorTags.length} DatoCMS cache tags`}
     >
       <article className="grid">
         {author.picture?.responsiveImage && (
@@ -96,7 +93,7 @@ async function Author({ params }: Props) {
           </span>
         </h1>
       </article>
-    </CacheBoundary>
+    </div>
   );
 }
 

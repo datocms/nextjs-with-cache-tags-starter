@@ -2,13 +2,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { StructuredText } from 'react-datocms';
-import CacheBoundary, { timeOfDay } from '@/components/CacheBoundary';
 import PostNavigation from '@/components/PostNavigation';
 import ContentImage from '@/components/ResponsiveImage';
 import { Content, readContentFragment } from '@/fragments/content';
 import { ResponsiveImage } from '@/fragments/responsive-image';
 import { executeQuery, executeQueryWithoutCache } from '@/lib/fetch-content';
 import { graphql } from '@/lib/graphql';
+import { timeOfDay } from '@/lib/time-of-day';
 
 const CURRENT_POST_QUERY = graphql(
   `
@@ -86,12 +86,9 @@ async function Post({ params }: Props) {
 
   return (
     <>
-      <CacheBoundary
-        kind="tags"
-        facts={[
-          `Fetched at ${timeOfDay(cachedAt)}`,
-          `${currentPostTags.length} DatoCMS cache tags`,
-        ]}
+      <div
+        data-cache-boundary="tags"
+        data-cache-facts={`Fetched at ${timeOfDay(cachedAt)}|${currentPostTags.length} DatoCMS cache tags`}
       >
         {currentPost.coverImage?.responsiveImage && (
           <section>
@@ -140,7 +137,7 @@ async function Post({ params }: Props) {
             </Link>
           </p>
         )}
-      </CacheBoundary>
+      </div>
 
       <PostNavigation
         slug={slug}

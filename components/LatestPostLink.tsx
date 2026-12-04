@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { executeQueryWithTimeBasedCache } from '@/lib/fetch-content';
 import { graphql } from '@/lib/graphql';
-import CacheBoundary, { timeOfDay } from './CacheBoundary';
+import { timeOfDay } from '@/lib/time-of-day';
 
 const LAST_POST_QUERY = graphql(`
   query LastPost {
@@ -29,12 +29,11 @@ export default async function LatestPostLink() {
   if (!lastPost) return null;
 
   return (
-    <CacheBoundary
-      kind="time"
-      isFloating
-      facts={[`Fetched at ${timeOfDay(cachedAt)}`]}
+    <span
+      data-cache-boundary="time"
+      data-cache-facts={`Fetched at ${timeOfDay(cachedAt)}`}
     >
       <Link href={`/posts/${lastPost.slug}`}>Most recent post</Link>
-    </CacheBoundary>
+    </span>
   );
 }

@@ -79,9 +79,11 @@ test.describe('homepage', () => {
   }) => {
     await visit(page, '/posts/second-post');
 
-    const titles = page.locator('.cache-boundary__title');
-    await expect(titles).toHaveCount(4);
-    for (const title of await titles.all()) await expect(title).toBeHidden();
+    const titles = page.locator('[data-cache-overlay-title]');
+    await expect(titles).toHaveCount(0);
+
+    const heading = page.getByRole('heading', { name: 'Siblings posts' });
+    const positionBefore = await heading.boundingBox();
 
     await page.getByRole('button', { name: 'Show cache boundaries' }).click();
 
@@ -93,11 +95,17 @@ test.describe('homepage', () => {
     ]);
     for (const title of await titles.all()) await expect(title).toBeVisible();
     await expect(
-      page.locator('[data-cache-boundary="streamed"] .cache-boundary__label a'),
-    ).toHaveText(["Next.js: 'use cache: remote'", 'Vercel: Runtime Cache']);
+      page.getByRole('link', { name: 'Vercel: Runtime Cache' }),
+    ).toBeVisible();
+    await expect(page.getByText(/^Rendered and cached at /)).toBeVisible();
+
+    // The sheets are overlays, all inside the one element of the component:
+    // they must not move the content of the page.
+    expect(await heading.boundingBox()).toEqual(positionBefore);
+    await expect(page.locator('[data-cache-overlay] > aside')).toHaveCount(4);
 
     await page.getByRole('button', { name: 'Hide cache boundaries' }).click();
-    for (const title of await titles.all()) await expect(title).toBeHidden();
+    await expect(titles).toHaveCount(0);
   });
 });
 

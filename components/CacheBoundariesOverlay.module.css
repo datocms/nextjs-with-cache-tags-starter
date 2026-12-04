@@ -1,0 +1,89 @@
+/* Starts at the top left of the document and takes no room in the page. */
+.overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+.toggle {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 30;
+  width: auto;
+  margin: 0;
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 25%);
+}
+
+/* A translucent sheet laid over the part of the page it describes. */
+.sheet {
+  position: absolute;
+  z-index: 10;
+  box-sizing: border-box;
+  padding: 0.75rem 1rem;
+  outline: 3px dashed var(--cache-color);
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--cache-color) 18%, var(--pico-background-color)) 90%,
+    transparent
+  );
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.sheet p,
+.facts {
+  margin-bottom: 0.5rem;
+}
+
+.sheet p:last-child {
+  margin-bottom: 0;
+}
+
+/* An element too small to hold a sheet only gets a frame... */
+.outline {
+  position: absolute;
+  z-index: 15;
+  box-sizing: border-box;
+  outline: 3px dashed var(--cache-color);
+  outline-offset: 4px;
+  pointer-events: none;
+}
+
+/* ...and its sheet hangs below it. */
+.popover {
+  top: calc(100% + 0.75rem);
+  right: 0;
+  /* Same as POPOVER_WIDTH in the component. */
+  width: 384px;
+  max-width: 90vw;
+  border-radius: 0.5rem;
+  outline: none;
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 25%);
+  pointer-events: auto;
+}
+
+/* The shell contains everything: its sheet sits in a corner of the window. */
+.corner {
+  position: fixed;
+  bottom: 1rem;
+  left: 1rem;
+  z-index: 20;
+  width: 26rem;
+  max-width: calc(100vw - 2rem);
+  border-radius: 0.5rem;
+}
+
+.title {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--cache-color);
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.facts li {
+  font-family: var(--pico-font-family-monospace);
+}
