@@ -68,7 +68,8 @@
 /* The shell contains everything: a frame goes around the whole page... */
 .frame {
   position: absolute;
-  z-index: 20;
+  /* Under every other sheet: the frame must not cross their text. */
+  z-index: 5;
   box-sizing: border-box;
   border: 3px dashed var(--cache-color);
   pointer-events: none;
